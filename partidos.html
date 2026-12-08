@@ -168,6 +168,14 @@
   .sp-track{grid-column:1/-1; height:12px; background:var(--panel2); border-radius:0 4px 4px 0;}
   .sp-bar{height:100%; background:var(--blue); border-radius:0 4px 4px 0; min-width:3px; transition:width .25s ease;}
   .sp-row:hover .sp-bar{filter:brightness(1.12);}
+  .team-fld{position:relative;}
+  .team-in{display:flex; align-items:center; gap:6px;}
+  .team-tog{flex:0 0 auto; width:38px; height:38px; border:1.5px solid var(--border); border-radius:4px; background:var(--panel2); color:var(--text); font-size:16px; cursor:pointer;}
+  .team-dd{position:absolute; left:0; right:0; top:100%; z-index:30; margin-top:4px; background:var(--panel); border:1.5px solid var(--ink); border-radius:4px; max-height:260px; overflow-y:auto; box-shadow:0 8px 24px rgba(0,0,0,.25); text-transform:none; letter-spacing:0;}
+  .team-opt{display:flex; justify-content:space-between; align-items:center; width:100%; text-align:left; background:transparent; border:0; border-bottom:1px solid var(--rule); padding:12px; color:var(--text); font:800 17px var(--display); text-transform:uppercase; cursor:pointer;}
+  .team-opt:last-child{border-bottom:0;}
+  .team-opt small{font:500 11px var(--mono); color:var(--muted); letter-spacing:.5px;}
+  .team-opt:active,.team-opt:hover{background:var(--panel2);}
   .footer-actions{display:flex; gap:10px; flex-wrap:wrap;}
   .footer-actions > *{flex:1;}
   .toast{position:fixed; left:50%; bottom:calc(18px + env(safe-area-inset-bottom,0px)); transform:translateX(-50%); background:var(--ink); color:var(--bg); padding:10px 16px; border-radius:3px; font:700 13px var(--body); letter-spacing:1px; text-transform:uppercase; z-index:50;}
@@ -195,7 +203,7 @@
       <input type="date" id="entryDateInput">
       <button class="btn btn-ghost btn-sm" id="btnEntryToday">Hoy</button>
     </div>
-    <label class="fld">Equipo<input type="text" id="equipo" list="equipos" maxlength="60" placeholder="Ej: Los Pibes FC"><datalist id="equipos"></datalist></label>
+    <div class="fld team-fld">Equipo<div class="team-in"><input type="text" id="equipo" maxlength="60" placeholder="Escribí o elegí un equipo" autocomplete="off"><button type="button" class="team-tog" id="teamTog" aria-label="Ver equipos">▾</button></div><div class="team-dd" id="teamDD" hidden></div><datalist id="equipos"></datalist></div>
     <div class="res-row" id="modRow">
       <button type="button" class="mod-btn" data-m="FUTSAL">FUTSAL</button>
       <button type="button" class="mod-btn" data-m="FÚTBOL 11">FÚTBOL 11</button>
@@ -404,6 +412,19 @@
       `</tbody></table>`;
     const more = $('teamMore'); more.hidden = names.length <= 4; more.textContent = showAllTeams ? 'Ver solo top 4' : `Ver todos (${names.length})`;
   }
+  function teamOptions(){
+    const m = new Map();
+    rows.slice().sort((a,b)=> (b.fecha||'').localeCompare(a.fecha||'')).forEach(r => { const nk = normTeam(r.equipo); if(!nk) return;
+      const o = m.get(nk) || {name: r.equipo.trim().replace(/\s+/g,' '), n:0, last:r.fecha}; o.n++; m.set(nk,o); });
+    return [...m.values()].sort((a,b)=> b.n - a.n || a.name.localeCompare(b.name));
+  }
+  function showTeamDD(force){
+    const dd = $('teamDD'), q = normTeam($('equipo').value);
+    const opts = teamOptions().filter(o => force || !q || normTeam(o.name).includes(q));
+    if(!opts.length || (!force && q && opts.length===1 && normTeam(opts[0].name)===q)){ dd.hidden = true; return; }
+    dd.innerHTML = opts.map(o => `<button type="button" class="team-opt" data-t="${esc(o.name)}">${esc(o.name)}<small>${o.n} PJ</small></button>`).join('');
+    dd.hidden = false;
+  }
   function canonTeam(v){ const nk = normTeam(v); if(!nk) return ''; const ex = rows.find(r => normTeam(r.equipo) === nk); return ex ? ex.equipo.trim().replace(/\s+/g,' ') : v.trim().replace(/\s+/g,' '); }
   function normTeam(t){ return (t||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\s+/g,' ').trim().toUpperCase(); }
   let splitKey = 'pj', showAllTeams = false;
@@ -449,6 +470,14 @@
     $('btnEntryToday').onclick = () => { $('entryDateInput').value = todayKey(); refreshEntry(); const t=new Date(); viewYear=t.getFullYear(); viewMonth=t.getMonth(); renderAll(); };
     document.querySelectorAll('.step .ctl button').forEach(b => b.onclick = () => { const i=$(b.dataset.t); i.value = Math.max(0,(+i.value||0) + +b.dataset.d); });
     $('btnSave').onclick = save;
+    const eq = $('equipo'), dd = $('teamDD');
+    eq.addEventListener('focus', () => showTeamDD(false));
+    eq.addEventListener('input', () => showTeamDD(false));
+    eq.addEventListener('blur', () => setTimeout(() => { dd.hidden = true; }, 180));
+    $('teamTog').onclick = () => { if(dd.hidden){ showTeamDD(true); } else dd.hidden = true; };
+    dd.addEventListener('pointerdown', e => e.preventDefault());
+    dd.addEventListener('click', e => { const b = e.target.closest('.team-opt'); if(!b) return; eq.value = b.dataset.t; dd.hidden = true; });
+    document.addEventListener('click', e => { if(!e.target.closest('.team-fld')) dd.hidden = true; });
     $('teamMore').onclick = () => { showAllTeams = !showAllTeams; renderTeams(); };
     document.querySelectorAll('.seg-btn').forEach(b => b.onclick = () => { splitKey = b.dataset.k;
       document.querySelectorAll('.seg-btn').forEach(x => { x.classList.toggle('active', x===b); x.setAttribute('aria-pressed', x===b); }); renderSplit(); });
